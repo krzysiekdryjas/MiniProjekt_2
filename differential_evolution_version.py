@@ -2,24 +2,10 @@ import numpy as np
 from scipy.optimize import differential_evolution
 
 # NLP4 - Planowanie produkcji
-# Metoda 2: Differential Evolution z biblioteki SciPy
-
-# Zmiennymi decyzyjnymi są stany magazynu po miesiącach 1-5:
-#   m1, m2, m3, m4, m5
-
-# Magazyn po miesiącu 6 przyjmujemy jako 0, ponieważ po zakończeniu
-# planowania nie ma sensu zostawiać produktu w magazynie.
-
-# Produkcję odtwarzamy z równania bilansu:
-#   produkcja_i = popyt_i + magazyn_i - magazyn_{i-1}
-# gdzie magazyn_0 = 0.
-
-# Differential Evolution jest metodą globalną, która nie wymaga
-# ręcznego punktu startowego. W tym projekcie traktujemy ją jako
-# metodę kontrolną dla metody przeglądu wierzchołków.
+# Metoda kontrolna: Differential Evolution
+# Metoda globalna, która nie wymaga punktu startowego.
 
 # Dane zadania
-
 DEMAND = np.array([0, 200, 550, 900, 1300, 1000], dtype=float)
 
 MONTHS = 6
@@ -28,42 +14,27 @@ MAX_STORAGE = 800.0
 STORAGE_COST = 35.0
 
 
-# Funkcje pomocnicze
-
 def production_cost(x):
     """
-    Koszt produkcji x ton:
-        c(x) = 15x + 78*sqrt(x) + 12
-
-    np.maximum(x, 0) zabezpiecza przed bardzo małymi błędami numerycznymi,
-    np. gdy solver poda x = -0.000000001.
+    Koszt produkcji: c(x) = 15x + 78sqrt(x) + 12.
     """
-    x = np.maximum(x, 0)
+    x = np.maximum(x, 0)  # zabezpieczenie przed błędami numerycznymi
     return 15 * x + 78 * np.sqrt(x) + 12
 
 
 def reconstruct_plan(inventory_1_to_5):
     """
-    Na podstawie magazynów m1,...,m5 odtwarza:
-        - produkcję w miesiącach 1-6,
-        - magazyn po miesiącach 1-6.
-
-    Parametr:
-        inventory_1_to_5 = [m1, m2, m3, m4, m5]
+    Odtwarza produkcję i magazyn na podstawie m1,...,m5.
     """
 
-    # Magazyn po miesiącach 1-6.
-    # Ostatni magazyn ustawiamy na 0.
+    # Zmiennymi decyzyjnymi są magazyny po miesiącach 1-5.
+    # Magazyn po miesiącu 6 ustawiamy na 0.
     inventory = np.append(inventory_1_to_5, 0.0)
 
-    # Magazyn z poprzedniego miesiąca:
-    # [m0, m1, m2, m3, m4, m5], gdzie m0 = 0.
+    # Magazyn z poprzedniego miesiąca, gdzie m0 = 0.
     previous_inventory = np.insert(inventory_1_to_5, 0, 0.0)
 
-    # Bilans:
-    # inventory_i = previous_inventory_i + production_i - demand_i
-    # więc:
-    # production_i = demand_i + inventory_i - previous_inventory_i
+    # Bilans: produkcja = popyt + magazyn obecny - magazyn poprzedni
     production = DEMAND + inventory - previous_inventory
 
     return production, inventory
@@ -71,9 +42,7 @@ def reconstruct_plan(inventory_1_to_5):
 
 def is_feasible(production, inventory, tol=1e-5):
     """
-    Sprawdza ograniczenia:
-        0 <= production_i <= 1000
-        0 <= inventory_i <= 800
+    Sprawdza ograniczenia produkcji i magazynu.
     """
 
     production_ok = np.all(production >= -tol) and np.all(production <= MAX_PRODUCTION + tol)
@@ -84,40 +53,36 @@ def is_feasible(production, inventory, tol=1e-5):
 
 def objective(inventory_1_to_5):
     """
-    Funkcja celu dla algorytmu Differential Evolution.
-
-    Algorytm wybiera magazyny m1,...,m5.
-    Na tej podstawie odtwarzamy produkcję.
-
-    Jeżeli rozwiązanie łamie ograniczenia, zwracamy dużą karę.
-    Dzięki temu algorytm unika rozwiązań niedopuszczalnych.
+    Funkcja celu dla Differential Evolution.
     """
 
+    # Z magazynów odtwarzamy pełny plan produkcji.
     production, inventory = reconstruct_plan(inventory_1_to_5)
 
+    # Rozwiązania niedopuszczalne dostają dużą karę.
     if not is_feasible(production, inventory):
         return 10 ** 12
 
+    # Koszt produkcji i magazynowania.
     total_production_cost = np.sum(production_cost(production))
-    total_storage_cost = STORAGE_COST * np.sum(inventory)
+    total_storage_cost = STORAGE_COST * np.sum(inventory[:-1])
 
     return total_production_cost + total_storage_cost
 
 
 def clean(values, tol=1e-5):
     """
-    Zamienia bardzo małe wartości numeryczne na 0.
+    Zeruje bardzo małe wartości numeryczne.
     """
     values = values.copy()
     values[np.abs(values) < tol] = 0.0
     return values
 
 
-# Uruchomienie optymalizacji
-
-# Szukamy wartości m1,...,m5 w zakresie od 0 do 800.
+# Zakresy zmiennych: m1,...,m5 od 0 do 800.
 bounds = [(0, MAX_STORAGE) for _ in range(MONTHS - 1)]
 
+# Uruchomienie metody Differential Evolution.
 result = differential_evolution(
     objective,
     bounds=bounds,
@@ -128,21 +93,22 @@ result = differential_evolution(
     polish=True
 )
 
-# Wyniki
-
+# Odtworzenie planu produkcji z najlepszego rozwiązania.
 production, inventory = reconstruct_plan(result.x)
 
 production = clean(production)
 inventory = clean(inventory)
 
+# Obliczenie kosztów dla otrzymanego rozwiązania.
 production_costs = production_cost(production)
-storage_costs = STORAGE_COST * inventory
+storage_costs = STORAGE_COST * inventory[:-1]
 
 total_production_cost = np.sum(production_costs)
 total_storage_cost = np.sum(storage_costs)
 total_cost = total_production_cost + total_storage_cost
 
-print("\nMETODA 2: DIFFERENTIAL EVOLUTION")
+# Prezentacja wyników.
+print("\nMETODA: DIFFERENTIAL EVOLUTION")
 
 print("\nStatus solvera:")
 print(result.message)

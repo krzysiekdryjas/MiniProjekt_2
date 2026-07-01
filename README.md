@@ -9,70 +9,22 @@
 
 ---
 
-# Opis projektu
+## Opis projektu
 
-Projekt przedstawia rozwiązanie problemu planowania produkcji pewnego artykułu na okres 6 miesięcy.
+Projekt dotyczy planowania produkcji pewnego artykułu na okres 6 miesięcy.
 
-Celem programu jest wyznaczenie takiego planu produkcji, aby:
+Celem jest wyznaczenie takiego planu produkcji, aby:
 
 * spełnić popyt w każdym miesiącu,
 * nie przekroczyć maksymalnej produkcji miesięcznej,
 * nie przekroczyć pojemności magazynu,
 * zminimalizować całkowity koszt produkcji i magazynowania.
 
-Problem jest zadaniem programowania nieliniowego, ponieważ koszt produkcji zawiera składnik pierwiastkowy.
+Problem jest zadaniem programowania nieliniowego, ponieważ funkcja kosztu produkcji zawiera składnik pierwiastkowy.
 
 ---
 
-# Wykorzystane technologie
-
-* Python 3
-* NumPy
-* SciPy
-
----
-
-# Zastosowane metody
-
-Problem został rozwiązany dwiema metodami komputerowymi:
-
-1. **Programowy przegląd wierzchołków obszaru dopuszczalnego**
-
-   Jest to metoda podstawowa. Program generuje możliwe wierzchołki obszaru dopuszczalnego, sprawdza ograniczenia i wybiera punkt o najmniejszym koszcie.
-
-2. **Differential Evolution z biblioteki SciPy**
-
-   Jest to metoda dodatkowa, użyta do kontroli wyniku. Algorytm `differential_evolution` jest metodą globalną, która nie wymaga ręcznego podawania punktu startowego.
-
-Obie metody zwracają ten sam plan produkcji. Różnica w koszcie na poziomie około 0.01 PLN wynika z przybliżeń numerycznych metody SciPy.
-
----
-
-# Instalacja
-
-```bash
-pip install numpy scipy
-```
-
----
-
-# Uruchomienie programu
-
-Metoda przeglądu wierzchołków:
-
-```bash
-python main.py
-```
-
-Metoda Differential Evolution:
-
-```bash
-python scipy_version.py
-```
-
----
-
-# Dane zadania
+## Dane zadania
 
 Popyt w kolejnych miesiącach:
 
@@ -81,16 +33,10 @@ miesiąc:  1    2    3    4     5     6
 popyt:   0   200  550  900  1300  1000
 ```
 
-Koszt produkcji `x` ton w jednym miesiącu:
+Koszt produkcji `x` ton:
 
 ```text
 c(x) = 15x + 78√x + 12
-```
-
-Koszt magazynowania:
-
-```text
-35 PLN za 1 tonę przez miesiąc
 ```
 
 Ograniczenia:
@@ -98,23 +44,23 @@ Ograniczenia:
 ```text
 0 <= produkcja w miesiącu <= 1000
 0 <= stan magazynu <= 800
-popyt w każdym miesiącu musi być spełniony
+koszt magazynowania = 35 PLN / tonę / miesiąc
 ```
 
 ---
 
-# Model matematyczny
+## Model matematyczny
 
 Zmienna decyzyjna:
 
 ```text
-x_i - produkcja w miesiącu i
+x_i — produkcja w miesiącu i
 ```
 
-Stan magazynu po miesiącu `i`:
+Stan magazynu:
 
 ```text
-s_i = suma produkcji od miesiąca 1 do i - suma popytu od miesiąca 1 do i
+s_i = suma produkcji do miesiąca i - suma popytu do miesiąca i
 ```
 
 Funkcja celu:
@@ -126,26 +72,91 @@ min F(x) = suma kosztów produkcji + suma kosztów magazynowania
 czyli:
 
 ```text
-min F(x) =
-Σ(15x_i + 78√x_i + 12) + 35Σs_i
+F(x) = Σ(15x_i + 78√x_i + 12) + 35Σs_i
 ```
 
-Ograniczenia:
+Koszt magazynowania liczony jest dla miesięcy 1–5. Po 6. miesiącu zakładamy pusty magazyn, czyli:
 
 ```text
-0 <= x_i <= 1000
-0 <= s_i <= 800
-s_i >= 0
 suma produkcji = suma popytu
 ```
 
-Warunek `suma produkcji = suma popytu` oznacza, że po zakończeniu 6. miesiąca nie zostawiamy nadmiaru produktu w magazynie. Nadmiarowy zapas nie dawałby żadnej korzyści, a zwiększałby koszt.
+---
+
+## Zastosowane metody
+
+W projekcie zastosowano trzy główne metody numeryczne:
+
+### 1. GEKKO
+
+Główna metoda rozwiązania problemu.
+
+Model zapisano bezpośrednio jako zadanie programowania nieliniowego:
+
+* zmienne: produkcja i magazyn,
+* ograniczenia: bilans magazynu, limity produkcji i magazynu,
+* funkcja celu: koszt produkcji i magazynowania.
+
+Solver GEKKO rozwiązuje problem numerycznie, bez stosowania przeglądu zupełnego.
+
+Plik:
+
+```bash
+python gekko_version.py
+```
 
 ---
 
-# Wynik programu
+### 2. SLSQP
 
-Optymalny plan produkcji:
+Metoda kontrolna z biblioteki SciPy.
+
+SLSQP jest lokalną metodą optymalizacji nieliniowej z ograniczeniami. Ponieważ wymaga punktu startowego, została uruchomiona dla kilku różnych dopuszczalnych punktów początkowych.
+
+Plik:
+
+```bash
+python slsqp_version.py
+```
+
+---
+
+### 3. Differential Evolution
+
+Druga metoda kontrolna z biblioteki SciPy.
+
+Differential Evolution jest metodą globalną/populacyjną. Nie wymaga punktu startowego, tylko zakresów zmiennych. W tej wersji zmiennymi są stany magazynu po miesiącach 1–5, a produkcja jest odtwarzana z bilansu.
+
+Plik:
+
+```bash
+python differential_evolution_version.py
+```
+
+---
+
+## Plik dodatkowy
+
+Dodatkowo w projekcie znajduje się plik:
+
+```bash
+python feasible_solution.py
+```
+
+Jest to pomocnicza weryfikacja rozwiązania dopuszczalnego. Nie jest to główna metoda rozwiązania problemu, tylko dodatkowy plik sprawdzający poprawność wyniku i ograniczeń.
+
+---
+
+## Wynik końcowy
+
+Wszystkie trzy główne metody wskazały ten sam plan produkcji:
+
+```text
+produkcja = [0, 200, 750, 1000, 1000, 1000]
+magazyn   = [0, 0, 200, 300, 0, 0]
+```
+
+Tabela wyniku:
 
 ```text
 Miesiąc | Popyt | Produkcja | Magazyn po miesiącu
@@ -164,75 +175,49 @@ Minimalny koszt całkowity:
 87460.93 PLN
 ```
 
-Wynik metody Differential Evolution:
-
-```text
-87460.94 PLN
-```
-
-Różnica wynika z numerycznego charakteru metody SciPy.
+Niewielkie różnice między metodami mogą wynikać z przybliżeń numerycznych.
 
 ---
 
-# Interpretacja wyniku
-
-W miesiącu 5 popyt wynosi 1300 ton, natomiast maksymalna produkcja miesięczna to 1000 ton.
-
-Oznacza to, że część produktu trzeba wyprodukować wcześniej i przechować w magazynie.
-
-Optymalny plan zakłada:
-
-* produkcję 750 ton w miesiącu 3,
-* produkcję 1000 ton w miesiącu 4,
-* zgromadzenie 300 ton zapasu przed miesiącem 5,
-* wykorzystanie zapasu w miesiącu 5.
-
-Dzięki temu popyt jest spełniony, a koszt magazynowania pozostaje możliwie niski.
-
----
-
-# Porównanie metod
+## Porównanie metod
 
 ```text
-Metoda                         Koszt [PLN]     Wynik
----------------------------------------------------------------
-Przegląd wierzchołków          87460.93        wynik główny
-Differential Evolution         87460.94        wynik kontrolny
-```
-
-Obie metody wskazały ten sam plan produkcji:
-
-```text
-[0, 200, 750, 1000, 1000, 1000]
+Metoda                   Koszt [PLN]      Rola
+------------------------------------------------------------
+GEKKO                    87460.93         metoda główna
+SLSQP                    87460.93         metoda kontrolna
+Differential Evolution   ok. 87460.93     metoda kontrolna
 ```
 
 ---
 
-# Wnioski
+## Instalacja
 
-Program poprawnie wyznaczył optymalny plan produkcji spełniający wszystkie ograniczenia.
-
-Najważniejszy element rozwiązania to wcześniejsze wyprodukowanie zapasu przed miesiącem 5, ponieważ w tym miesiącu popyt przekracza maksymalną możliwą produkcję.
-
-Metoda przeglądu wierzchołków została przyjęta jako metoda główna, ponieważ daje wynik deterministyczny. Metoda Differential Evolution została użyta jako dodatkowe potwierdzenie poprawności wyniku.
+```bash
+pip install numpy scipy pandas gekko
+```
 
 ---
 
-# Struktura projektu
+## Struktura projektu
 
 ```text
 MiniProjekt_2/
 │
-├── main.py
-├── scipy_version.py
+├── gekko_version.py
+├── slsqp_version.py
+├── differential_evolution_version.py
+├── feasible_solution.py
 ├── README.md
 └── .gitignore
 ```
 
 ---
 
-# Bibliografia
+## Wnioski
 
-* https://numpy.org/doc/
-* https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.differential_evolution.html
-* https://docs.scipy.org/doc/scipy/reference/optimize.html
+Problem został rozwiązany metodami numerycznymi, bez stosowania przeglądu zupełnego jako głównej metody.
+
+Główne rozwiązanie uzyskano za pomocą GEKKO, a wynik potwierdzono metodami SLSQP oraz Differential Evolution.
+
+Otrzymany plan spełnia wszystkie ograniczenia i minimalizuje całkowity koszt produkcji oraz magazynowania.

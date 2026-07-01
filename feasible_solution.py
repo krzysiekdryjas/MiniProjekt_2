@@ -2,7 +2,8 @@ import numpy as np
 import itertools
 
 # NLP4 - Planowanie produkcji
-# Metoda 1: komputerowy przegląd wierzchołków
+# Plik dodatkowy: weryfikacja przez kandydatów z aktywnych ograniczeń.
+# Nie jest to główna metoda rozwiązania problemu.
 
 # Dane zadania
 DEMAND = np.array([0, 200, 550, 900, 1300, 1000], dtype=float)
@@ -14,12 +15,9 @@ STORAGE_COST = 35.0
 TOTAL_DEMAND = np.sum(DEMAND)
 
 
-# Funkcje pomocnicze
-
 def production_cost(x):
     """
-    Koszt produkcji:
-        c(x) = 15x + 78*sqrt(x) + 12
+    Koszt produkcji: c(x) = 15x + 78sqrt(x) + 12.
     """
     x = np.maximum(x, 0)
     return 15 * x + 78 * np.sqrt(x) + 12
@@ -27,32 +25,26 @@ def production_cost(x):
 
 def inventory(x):
     """
-    Stan magazynu po każdym miesiącu.
-
-    s_i = suma produkcji do miesiąca i - suma popytu do miesiąca i
+    Oblicza stan magazynu po każdym miesiącu.
     """
     return np.cumsum(x - DEMAND)
 
 
 def total_cost(x):
     """
-    Funkcja celu:
-        koszt produkcji + koszt magazynowania.
-
-    Magazyn po 6 miesiącu wynosi 0, więc koszt magazynowania
-    liczymy tylko dla miesięcy 1-5.
+    Funkcja celu: koszt produkcji + koszt magazynowania.
     """
     inv = inventory(x)
 
     cost_prod = np.sum(production_cost(x))
-    cost_storage = STORAGE_COST * np.sum(inv[:-1])
+    cost_storage = STORAGE_COST * np.sum(inv[:-1])  # miesiące 1-5
 
     return cost_prod + cost_storage
 
 
 def is_feasible(x, tol=1e-7):
     """
-    Sprawdza, czy plan produkcji spełnia ograniczenia.
+    Sprawdza ograniczenia produkcji, magazynu i popytu.
     """
     inv = inventory(x)
 
@@ -67,31 +59,17 @@ def is_feasible(x, tol=1e-7):
 
 def clean(x, tol=1e-8):
     """
-    Usuwa drobne błędy numeryczne, np. -0.000000001 -> 0.
+    Zeruje małe błędy numeryczne.
     """
     x = x.copy()
     x[np.abs(x) < tol] = 0.0
     return x
 
 
-# Budowa ograniczeń aktywnych
-
-# Zmiennymi są produkcje:
-#   x1, x2, ..., x6
-
-# Wierzchołek powstaje z przecięcia:
-#   - równania sum(x) = suma popytu,
-#   - oraz 5 dodatkowych aktywnych ograniczeń.
-
-# Aktywne ograniczenia mogą być typu:
-#   x_i = 0
-#   x_i = 1000
-#   s_i = 0
-#   s_i = 800
-
+# Lista możliwych ograniczeń aktywnych.
 constraints = []
 
-# Ograniczenia produkcji: x_i = 0 lub x_i = 1000
+# Ograniczenia produkcji: x_i = 0 lub x_i = 1000.
 for i in range(N):
     a = np.zeros(N)
     a[i] = 1.0
@@ -100,7 +78,8 @@ for i in range(N):
     constraints.append((f"x{i + 1} = 1000", a.copy(), MAX_PRODUCTION))
 
 # Ograniczenia magazynu dla miesięcy 1-5:
-# s_i = x1 + ... + xi - (d1 + ... + di)
+# s_i = 0 lub s_i = 800.
+# s6 wynika z warunku sumy produkcji.
 for i in range(N - 1):
     a = np.zeros(N)
     a[:i + 1] = 1.0
@@ -110,19 +89,16 @@ for i in range(N - 1):
     constraints.append((f"s{i + 1} = 0", a.copy(), demand_sum))
     constraints.append((f"s{i + 1} = 800", a.copy(), demand_sum + MAX_STORAGE))
 
-# Przegląd wierzchołków
-
 best_x = None
 best_cost = float("inf")
 best_active = None
 feasible_count = 0
 
-# Jedno równanie jest zawsze aktywne:
-# x1 + ... + x6 = suma popytu
+# Warunek końcowy: suma produkcji = suma popytu.
 base_row = np.ones(N)
 base_value = TOTAL_DEMAND
 
-# Dobieramy jeszcze 5 aktywnych ograniczeń
+# Dobieramy 5 ograniczeń aktywnych do warunku końcowego.
 for selected in itertools.combinations(constraints, N - 1):
 
     A_rows = [base_row]
@@ -137,17 +113,19 @@ for selected in itertools.combinations(constraints, N - 1):
     A = np.vstack(A_rows)
     b = np.array(b_values)
 
-    # Pomijamy układy, które nie wyznaczają jednego punktu
+    # Pomijamy układy, które nie wyznaczają jednoznacznego punktu.
     if np.linalg.matrix_rank(A) < N:
         continue
 
     x_candidate = np.linalg.solve(A, b)
     x_candidate = clean(x_candidate)
 
+    # Sprawdzamy tylko kandydatów spełniających ograniczenia.
     if is_feasible(x_candidate):
         feasible_count += 1
         cost = total_cost(x_candidate)
 
+        # Zapamiętujemy najlepszego dopuszczalnego kandydata.
         if cost < best_cost:
             best_cost = cost
             best_x = x_candidate
@@ -156,15 +134,15 @@ for selected in itertools.combinations(constraints, N - 1):
 if best_x is None:
     raise RuntimeError("Nie znaleziono dopuszczalnego rozwiązania.")
 
-# Wyniki
-
+# Obliczenie wyników dla najlepszego kandydata.
 best_inventory = inventory(best_x)
 production_costs = production_cost(best_x)
 storage_costs = STORAGE_COST * best_inventory[:-1]
 
-print("\nMETODA 1: PRZEGLĄD WIERZCHOŁKÓW")
+# Prezentacja wyników.
+print("\nPLIK DODATKOWY: WERYFIKACJA ROZWIĄZANIA")
 
-print(f"\nLiczba dopuszczalnych wierzchołków: {feasible_count}")
+print(f"\nLiczba dopuszczalnych kandydatów: {feasible_count}")
 print(f"Minimalny koszt: {best_cost:.2f} PLN")
 
 print("\nTabela podsumowująca:")
@@ -184,7 +162,7 @@ print(f"Suma kosztów produkcji:      {np.sum(production_costs):.2f} PLN")
 print(f"Suma kosztów magazynowania:  {np.sum(storage_costs):.2f} PLN")
 print(f"Całkowity koszt:             {best_cost:.2f} PLN")
 
-print("\nAktywne ograniczenia w najlepszym wierzchołku:")
+print("\nAktywne ograniczenia w najlepszym kandydacie:")
 for name in best_active:
     print(f"- {name}")
 
